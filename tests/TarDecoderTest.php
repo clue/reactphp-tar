@@ -332,6 +332,44 @@ class TarDecoderTest extends TestCase
         $this->assertTrue($ret);
     }
 
+    public function testWriteDataWillCloseEntryAndReturnFalseWhenClosingDecoderDuringEntryEvent()
+    {
+        $this->decoder->on('error', $this->expectCallableNever());
+        $this->decoder->on('close', $this->expectCallableOnce());
+
+        $never = $this->expectCallableNever();
+        $close = $this->expectCallableOnce();
+        $decoder = $this->decoder;
+        $this->decoder->on('entry', function (array $header, ReadableStreamInterface $stream) use ($never, $close, $decoder) {
+            $stream->on('data', $never);
+            $stream->on('error', $never);
+            $stream->on('close', $close);
+
+            $decoder->close();
+        });
+
+        $ret = $this->decoder->write(file_get_contents(__DIR__ . '/fixtures/alice-bob.tar'));
+
+        $this->assertFalse($ret);
+    }
+
+    public function testWriteDataWillCloseEntryWhenClosingDecoderDuringDataEventOfEntry()
+    {
+        $this->decoder->on('error', $this->expectCallableNever());
+        $this->decoder->on('close', $this->expectCallableOnce());
+
+        $close = $this->expectCallableOnce();
+        $decoder = $this->decoder;
+        $this->decoder->on('entry', function (array $header, ReadableStreamInterface $stream) use ($close, $decoder) {
+            $stream->on('data', function () use ($decoder) {
+                $decoder->close();
+            });
+            $stream->on('close', $close);
+        });
+
+        $this->decoder->write(file_get_contents(__DIR__ . '/fixtures/alice-bob.tar'));
+    }
+
     public function testWriteDataWhenExpectingPaddingWillDiscardPaddingDataWhenMorePaddingIsExpected()
     {
         $ref = new \ReflectionProperty($this->decoder, 'padding');
