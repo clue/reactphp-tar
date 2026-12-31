@@ -49,6 +49,60 @@ class TarDecoderTest extends TestCase
         $this->assertFalse($ret);
     }
 
+    public function testWriteInvalidTypeWillEmitErrorAndCloseAndReturnFalse()
+    {
+        $this->decoder->on('error', $this->expectCallableOnceWith(new \UnexpectedValueException('Expected stream to receive string, but got array')));
+        $this->decoder->on('close', $this->expectCallableOnce());
+
+        $ret = $this->decoder->write(array());
+
+        $this->assertFalse($ret);
+    }
+
+    public function testWriteInvalidTypeWillEmitErrorOnlyOnceWhenWritingAndEndingDuringErrorEvent()
+    {
+        $this->decoder->on('error', $this->expectCallableOnce());
+        $this->decoder->on('close', $this->expectCallableOnce());
+
+        $decoder = $this->decoder;
+        $this->decoder->on('error', function () use ($decoder) {
+            $decoder->write(array());
+            $decoder->end();
+        });
+
+        $this->decoder->write('data');
+        $this->decoder->write(array());
+    }
+
+    public function testWriteInvalidTypeWhenStreamingEntryWillEmitErrorAndCloseOnEntryAndOnDecoder()
+    {
+        $error = new \UnexpectedValueException('Expected stream to receive string, but got array');
+        $this->decoder->on('error', $this->expectCallableOnceWith($error));
+        $this->decoder->on('close', $this->expectCallableOnce());
+
+        $entry = new ThroughStream();
+        $entry->on('data', $this->expectCallableNever());
+        $entry->on('end', $this->expectCallableNever());
+        $entry->on('error', $this->expectCallableOnceWith($error));
+        $entry->on('close', $this->expectCallableOnce());
+
+        $ref = new \ReflectionProperty($this->decoder, 'streaming');
+        if (PHP_VERSION_ID < 80100) {
+            $ref->setAccessible(true);
+        }
+        $ref->setValue($this->decoder, $entry);
+
+        // ending during error event should not report this entry again
+        $decoder = $this->decoder;
+        $this->decoder->on('error', function () use ($decoder) {
+            $decoder->end();
+        });
+
+        $ret = $this->decoder->write(array());
+
+        $this->assertFalse($ret);
+    }
+
     public function testWriteToClosedDecoderDoesNothing()
     {
         $this->decoder->close();
@@ -378,6 +432,15 @@ class TarDecoderTest extends TestCase
 
         $this->decoder->write('data');
         $this->decoder->end();
+    }
+
+    public function testEndWithInvalidTypeWillEmitErrorAndClose()
+    {
+        $this->decoder->on('error', $this->expectCallableOnceWith(new \UnexpectedValueException('Expected stream to receive string, but got array')));
+        $this->decoder->on('close', $this->expectCallableOnce());
+
+        $this->decoder->write('data');
+        $this->decoder->end(array());
     }
 
     public function testEndWhenStreamingEntryWillEmitErrorAndCloseOnEntryAndOnDecoder()
