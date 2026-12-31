@@ -49,6 +49,25 @@ class TarDecoder extends EventEmitter implements WritableStreamInterface
             return false;
         }
 
+        if (!is_string($data)) {
+            // clean up before emitting error
+            $entry = $this->streaming;
+            $this->streaming = null;
+            $this->buffer = '';
+            $this->writable = false;
+
+            $error = new \UnexpectedValueException('Expected stream to receive string, but got ' . gettype($data));
+            if ($entry !== null) {
+                // still streaming an entry => emit error about incomplete entry
+                $entry->emit('error', array($error));
+                $entry->close();
+            }
+
+            $this->emit('error', array($error));
+            $this->close();
+            return false;
+        }
+
         // incomplete entry => read until end of entry before expecting next header
         if ($this->streaming !== null) {
             $data = $this->consumeEntry($data);
