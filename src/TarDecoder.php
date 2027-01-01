@@ -133,6 +133,11 @@ class TarDecoder extends EventEmitter implements WritableStreamInterface
 
             $this->emit('entry', array($header, $this->streaming));
 
+            // stop processing if decoder has been closed from event handler
+            if (!$this->writable) {
+                return false;
+            }
+
             if ($this->remaining === 0) {
                 $this->streaming->end();
                 $this->streaming = null;
@@ -224,8 +229,8 @@ class TarDecoder extends EventEmitter implements WritableStreamInterface
         // emit chunk of data
         $ret = $this->streaming->write($data);
 
-        // nothing remaining => entry stream finished
-        if ($this->remaining === 0) {
+        // nothing remaining => entry stream finished (unless decoder has been closed from event handler)
+        if ($this->remaining === 0 && $this->streaming !== null) {
             $this->streaming->end();
             $this->streaming = null;
         }
